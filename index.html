@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<atem:parameter name="path">~/workspace/sites-300/vcg-mechanism/index.html</atem:parameter>
+<atem:parameter name="content"><!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VCG 誠實拍賣機制</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"Segoe UI","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;background:#f2f7f4;color:#1d2a22;line-height:1.55}
+header{background:linear-gradient(135deg,#14532d,#2e7d4f);color:#fff;padding:22px 16px}
+header h1{margin:0 0 6px;font-size:1.45rem}
+header p{margin:0;opacity:.94;font-size:.92rem;max-width:790px}
+main{max-width:940px;margin:0 auto;padding:14px 12px 30px}
+.card{background:#fff;border:1px solid #d8e6dc;border-radius:12px;padding:16px;margin:14px 0;box-shadow:0 1px 4px rgba(20,70,40,.07)}
+.card h2{margin:0 0 10px;font-size:1.08rem;color:#14532d}
+button{background:#14532d;color:#fff;border:0;border-radius:8px;padding:8px 14px;font-size:.92rem;cursor:pointer}
+button:hover{background:#0e3d21}
+button.secondary{background:#e2efe5;color:#14532d}
+button.secondary:hover{background:#cfe4d5}
+button.active{background:#f2a541;color:#332200}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+select,input[type=number]{padding:6px 8px;border:1px solid #aec9b6;border-radius:7px;font-size:.92rem;background:#fff}
+input[type=number]{width:84px}
+input[type=range]{flex:1;min-width:160px}
+.note{font-size:.86rem;color:#52655a}
+.tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;font-size:.9rem;min-width:380px}
+th,td{border-bottom:1px solid #e2ede4;padding:6px 8px;text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{background:#e8f3ea;color:#14532d}
+.ok{color:#137a3f;font-weight:600}.bad{color:#b3261e;font-weight:600}
+.big{font-size:1.08rem;font-weight:700;color:#14532d}
+.preset-desc{font-size:.9rem;background:#e8f3ea;border-radius:9px;padding:10px 12px}
+canvas{width:100%;max-width:760px;height:auto;display:block}
+footer{max-width:940px;margin:0 auto;padding:0 16px 34px;font-size:.82rem;color:#63756a}
+@media(max-width:560px){header h1{font-size:1.2rem}.card{padding:12px}input[type=number]{width:70px}}
+</style>
+</head>
+<body>
+<header>
+<h1>🏷️ VCG 誠實拍賣機制</h1>
+<p>多件物品、每位買家對不同「組合」的估價不同（例如 A+B 一起買特別值錢），如何分配才有效率、又讓大家願意說真話？Vickrey–Clarke–Groves（VCG）機制：先選總價值最高的分配，每位得標者支付「他造成其他人損失的價值」——於是說謊永遠不划算。</p>
+</header>
+<main>
+
+<section class="card">
+<h2>1️⃣ 選擇範例</h2>
+<div class="row" id="presetRow">
+<button data-preset="single">🎨 單件藝術品（Vickrey）</button>
+<button data-preset="complement">🧩 互補品：相機＋鏡頭</button>
+<button data-preset="spectrum">📡 頻譜執照組合拍賣</button>
+<button data-preset="custom" class="secondary">✏️ 自訂</button>
+</div>
+<p class="preset-desc" id="presetDesc"></p>
+<div class="row">
+<label>買家數
+<select id="bidderSelect"><option>2</option><option selected>3</option><option>4</option></select></label>
+<label>物品數
+<select id="itemSelect"><option>1</option><option selected>2</option><option>3</option></select></label>
+<span class="note">規模上限：4 位買家 × 3 件物品，窮舉 (買家+1)<sup>物品</sup> 種分配精確求解。</span>
+</div>
+</section>
+
+<section class="card">
+<h2>2️⃣ 買家估價表（真實價值）</h2>
+<p class="note">每格是該買家對該「物品組合」的真實估價（元）。注意組合估價不必等於單件加總——互補品一起買更值錢、替代品一起買打折，都填得出來。空組合價值固定為 0。</p>
+<div class="tablewrap"><table id="valueTable"></table></div>
+</section>
+
+<section class="card">
+<h2>3️⃣ VCG 結果：有效率分配＋外部性付款</h2>
+<p class="note">付款公式：p<sub>i</sub> = W<sub>−i</sub><sup>*</sup> − (W<sup>*</sup> − v<sub>i</sub>)，其中 W<sup>*</sup> 是最高總價值，W<sub>−i</sub><sup>*</sup> 是「假設 i 不存在」時其他人能達到的最高總價值。也就是：你付的錢 ＝ 你害其他人少賺的價值。</p>
+<div id="allocSummary"></div>
+<div class="tablewrap"><table id="resultTable"></table></div>
+<p class="note" id="revenueLine"></p>
+</section>
+
+<section class="card">
+<h2>4️⃣ 試著說謊：謊報估價能賺更多嗎？</h2>
+<p class="note">選一位買家，把他申報的估價整體放大或縮小（其他人誠實申報）。他的真實獲利 ＝ 真實價值 − 實際付款。VCG 理論保證：任何謊報的獲利都不會超過誠實申報——拖動滑桿親自驗證。</p>
+<div class="row">
+<label>謊報者 <select id="liarSelect"></select></label>
+<label style="flex:1;display:flex;align-items:center;gap:8px">申報倍率
+<input type="range" id="lieRange" min="0.1" max="2.5" step="0.05" value="1">
+<b id="lieFactorLabel">×1.00（誠實）</b></label>
+</div>
+<div id="lieResult"></div>
+<canvas id="lieChart" width="760" height="300" aria-label="謊報倍率與獲利關係圖"></canvas>
+<p class="note">圖：橫軸＝申報倍率，縱軸＝該買家真實獲利。曲線最高點必在 ×1.00（誠實）處取得——這就是「激勵相容」。</p>
+</section>
+
+<section class="card">
+<h2>5️⃣ 對照：得標者付自己出價（pay-as-bid）</h2>
+<p class="note">若改成「分配規則相同，但得標者付自己申報的估價」，誠實申報的得標者獲利恰好為 0——於是人人想壓低出價、猜測對手、玩心理戰，分配也可能因此扭曲。VCG 把「付多少」與「自己出多少」脫鉤，才換來誠實。</p>
+<div class="tablewrap"><table id="pabTable"></table></div>
+<p id="pabSummary"></p>
+</section>
+
+<section class="card">
+<h2>📚 原理與假設（誠實標示）</h2>
+<ul>
+<li><b>準線性效用</b>：假設買家效用＝價值−付款，錢與物品可線性換算；預算限制、風險趨避都會破壞結論（本頁未實作）。</li>
+<li><b>精確最佳化</b>：VCG 的誠實性要求分配必須是真正的總價值最大化；本頁以窮舉精確求解，大規模組合拍賣的最佳化是 NP-hard，近似演算法會使誠實性失效。</li>
+<li><b>不防勾結與假名</b>：VCG 可能被串通或一人多帳號（false-name bidding）操縱，賣方收入也可能很低甚至為負的外部性補貼問題。</li>
+<li><b>謊報示範的簡化</b>：第 4 節只示範「整體等比例放大／縮小」的謊報；理論上任意形式的謊報都不會更好。</li>
+</ul>
+</section>
+</main>
+<footer>
+<p><b>免責聲明</b>：本網站為非營利教育用途，僅供學習機制設計與拍賣理論，不構成任何交易、投資或法律建議。</p>
+</footer>
+
+<script>
+"use strict";
+/* valuations[i][mask] = bidder i's value for bundle mask (bits over items). valuations[i][0]=0.
+   Allocation: assign each item to a bidder or nobody; bidder bundles are disjoint.
+   Brute force over (nBidders+1)^nItems assignments. */
+function solveAllocation(valuations,nBidders,nItems,excludeBidder){
+  var best={welfare:-Infinity,bundles:new Array(nBidders).fill(0)};
+  var total=Math.pow(nBidders+1,nItems);
+  for(var code=0;code<total;code++){
+    var bundles=new Array(nBidders).fill(0),tmp=code,ok=true;
+    for(var item=0;item<nItems;item++){
+      var who=tmp%(nBidders+1);tmp=Math.floor(tmp/(nBidders+1));
+      if(who<nBidders){
+        if(who===excludeBidder){ok=false;break;}
+        bundles[who]|=(1<<item);
+      }
+    }
+    if(!ok)continue;
+    var welfare=0;
+    for(var i=0;i<nBidders;i++)welfare+=valuations[i][bundles[i]]||0;
+    if(welfare>best.welfare+1e-12){best={welfare:welfare,bundles:bundles};}
+  }
+  return best;
+}
+function vcg(valuations,nBidders,nItems){
+  var opt=solveAllocation(valuations,nBidders,nItems,-1);
+  var payments=[],payoffs=[],withoutWelfare=[];
+  for(var i=0;i<nBidders;i++){
+    var without=solveAllocation(valuations,nBidders,nItems,i);
+    withoutWelfare.push(without.welfare);
+    var othersWelfare=opt.welfare-(valuations[i][opt.bundles[i]]||0);
+    var p=without.welfare-othersWelfare;
+    if(Math.abs(p)<1e-12)p=0;
+    payments.push(p);
+    payoffs.push((valuations[i][opt.bundles[i]]||0)-p);
+  }
+  return {bundles:opt.bundles,welfare:opt.welfare,payments:payments,payoffs:payoffs,withoutWelfare:withoutWelfare};
+}
+/* Bidder `liar` reports factor * true values; others honest.
+   Returns liar's true payoff and the resulting allocation/payment. */
+function misreportPayoff(valuations,nBidders,nItems,liar,factor){
+  var reported=valuations.map(function(row,i){
+    return row.map(function(v){return i===liar?v*factor:v;});
+  });
+  var res=vcg(reported,nBidders,nItems);
+  var trueValue=valuations[liar][res.bundles[liar]]||0;
+  return {factor:factor,bundles:res.bundles,payment:res.payments[liar],
+          trueValue:trueValue,payoff:trueValue-res.payments[liar]};
+}
+function misreportSweep(valuations,nBidders,nItems,liar,factors){
+  return factors.map(function(f){return misreportPayoff(valuations,nBidders,nItems,liar,f);});
+}
+/* Pay-as-bid: same welfare-max allocation on reported bids, winner pays own reported bundle value. */
+function payAsBid(reported,nBidders,nItems){
+  var opt=solveAllocation(reported,nBidders,nItems,-1);
+  var payments=opt.bundles.map(function(mask,i){return reported[i][mask]||0;});
+  return {bundles:opt.bundles,welfare:opt.welfare,payments:payments};
+}
+
+/* ---- Presets ---- */
+var BIDDER_NAMES=["買家甲","買家乙","買家丙","買家丁"];
+var ITEM_NAMES=["物品 A","物品 B","物品 C"];
+var PRESETS={
+  single:{
+    build:function(){
+      return {nBidders:3,nItems:1,
+        bidderNames:["收藏家甲","收藏家乙","收藏家丙"],itemNames:["名畫"],
+        valuations:[[0,80],[0,55],[0,30]],
+        desc:"🎨 單件名畫、三位收藏家估價 80／55／30 萬。VCG 在單件情形退化為 Vickrey 第二高價拍賣：甲得標，只付乙的出價 55 萬。試著在第 4 節讓甲謊報——報高報低都賺不到更多。"};
+    }
+  },
+  complement:{
+    build:function(){
+      // items: camera body, lens. bundles order mask: 0, A, B, AB
+      return {nBidders:3,nItems:2,
+        bidderNames:["攝影師甲","玩家乙","玩家丙"],itemNames:["相機機身","鏡頭"],
+        valuations:[
+          [0,10,10,25],   // wants both: complementary
+          [0,12,0,12],    // only body
+          [0,0,12,12]     // only lens
+        ],
+        desc:"🧩 甲想要機身＋鏡頭整組（單買各值 10，整組值 25，互補）；乙只想要機身（12），丙只想要鏡頭（12）。最高總價值是整組給甲（25 > 12+12=24），甲支付他造成的外部性 24 萬，獲利 1 萬。把甲的整組估價改成 20 試試：分配會翻轉成乙、丙各得一件。"};
+    }
+  },
+  spectrum:{
+    build:function(){
+      // 3 items: north/central/south licences; masks 0..7
+      return {nBidders:3,nItems:3,
+        bidderNames:["全國電信甲","區域業者乙","區域業者丙"],
+        itemNames:["北區執照","中區執照","南區執照"],
+        valuations:[
+          [0,30,30,70, 30,70,70,115],  // national: strong synergy for all three
+          [0,45,10,50, 5,48,15,55],    // north-focused
+          [0,5,10,15, 45,50,52,60]     // south-focused
+        ],
+        desc:"📡 三張地區頻譜執照（北／中／南）。全國電信甲三張全拿有綜效（115）；乙專攻北區（45）、丙專攻南區（45）。VCG 會比較「甲全拿」與「拆給乙丙＋甲拿中區」等所有組合，選總價值最高者，並讓每位得標者支付外部性。"};
+    }
+  }
+};
+
+/* ---- State & UI ---- */
+var state={nBidders:3,nItems:2,bidderNames:[],itemNames:[],valuations:[],preset:"complement",liar:0,lieFactor:1};
+function $(id){return document.getElementById(id);}
+function fmt(x){return (Math.round(x*1000)/1000).toString();}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function bundleName(mask){
+  if(mask===0)return "（無）";
+  var parts=[];for(var j=0;j<state.nItems;j++)if(mask&(1<<j))parts.push(state.itemNames[j]);
+  return parts.join("＋");
+}
+function loadPreset(key){
+  state.preset=key;
+  if(key!=="custom"){
+    var p=PRESETS[key].build();
+    state.nBidders=p.nBidders;state.nItems=p.nItems;
+    state.bidderNames=p.bidderNames.slice();state.itemNames=p.itemNames.slice();
+    state.valuations=p.valuations.map(function(r){return r.slice();});
+    $("presetDesc").textContent=p.desc;
+  }else{
+    $("presetDesc").textContent="✏️ 自訂模式：調整買家／物品數與估價表，結果即時更新。";
+  }
+  $("bidderSelect").value=String(state.nBidders);
+  $("itemSelect").value=String(state.nItems);
+  state.liar=0;state.lieFactor=1;$("lieRange").value="1";
+  $("presetRow").querySelectorAll("button").forEach(function(b){
+    b.classList.toggle("active",b.getAttribute("data-preset")===key);
+  });
+  renderAll();
+}
+function resize(nBidders,nItems){
+  var oldV=state.valuations,oldB=state.nBidders,oldI=state.nItems;
+  state.nBidders=nBidders;state.nItems=nItems;
+  state.bidderNames=[];for(var i=0;i<nBidders;i++)state.bidderNames.push(BIDDER_NAMES[i]);
+  state.itemNames=[];for(var j=0;j<nItems;j++)state.itemNames.push(ITEM_NAMES[j]);
+  state.valuations=[];
+  for(var b=0;b<nBidders;b++){
+    var row=new Array(1<<nItems).fill(0);
+    if(b<oldB){
+      for(var mask=1;mask<(1<<nItems);mask++){
+        if(mask<(1<<oldI))row[mask]=oldV[b][mask]||0;
+        else{var s=0;for(var k=0;k<nItems;k++)if(mask&(1<<k))s+=row[1<<k]||0;row[mask]=s;}
+      }
+    }
+    state.valuations.push(row);
+  }
+  state.preset="custom";
+  $("presetDesc").textContent="✏️ 自訂模式：規模已變更，請檢查估價表。";
+  $("presetRow").querySelectorAll("button").forEach(function(btn){
+    btn.classList.toggle("active",btn.getAttribute("data-preset")==="custom");
+  });
+  if(state.liar>=nBidders)state.liar=0;
+  renderAll();
+}
+function renderValueTable(){
+  var html="<tr><th>買家＼組合</th>";
+  for(var mask=1;mask<(1<<state.nItems);mask++)html+="<th>"+escapeHtml(bundleName(mask))+"</th>";
+  html+="</tr>";
+  for(var i=0;i<state.nBidders;i++){
+    html+="<tr><td>"+escapeHtml(state.bidderNames[i])+"</td>";
+    for(var m=1;m<(1<<state.nItems);m++){
+      html+="<td><input type=\"number\" step=\"any\" min=\"0\" data-bidder=\""+i+"\" data-mask=\""+m+"\" value=\""+state.valuations[i][m]+"\"></td>";
+    }
+    html+="</tr>";
+  }
+  $("valueTable").innerHTML=html;
+  $("valueTable").querySelectorAll("input[data-bidder]").forEach(function(inp){
+    inp.addEventListener("input",function(){
+      var v=parseFloat(inp.value);
+      state.valuations[+inp.getAttribute("data-bidder")][+inp.getAttribute("data-mask")]=isNaN(v)?0:v;
+      renderResults();
+    });
+  });
+}
+function renderResults(){
+  var res=vcg(state.valuations,state.nBidders,state.nItems);
+  state.lastResult=res;
+  var allocParts=[];
+  res.bundles.forEach(function(mask,i){
+    if(mask!==0)allocParts.push("<b>"+escapeHtml(state.bidderNames[i])+"</b> 得到 "+escapeHtml(bundleName(mask)));
+  });
+  var unassigned=[];
+  for(var j=0;j<state.nItems;j++){
+    var taken=res.bundles.some(function(mask){return mask&(1<<j);});
+    if(!taken)unassigned.push(state.itemNames[j]);
+  }
+  $("allocSummary").innerHTML="<p class=\"big\">最高總價值 W* = "+fmt(res.welfare)+"</p><p>"+
+    (allocParts.length?allocParts.join("；"):"無人得標")+
+    (unassigned.length?"；未售出："+unassigned.map(escapeHtml).join("、"):"")+"。</p>";
+  var html="<tr><th>買家</th><th>得標組合</th><th>真實價值 v<sub>i</sub></th><th>無 i 時最高總值 W<sub>−i</sub>*</th><th>VCG 付款 p<sub>i</sub></th><th>獲利 v<sub>i</sub>−p<sub>i</sub></th></tr>";
+  var revenue=0;
+  for(var i=0;i<state.nBidders;i++){
+    revenue+=res.payments[i];
+    html+="<tr><td>"+escapeHtml(state.bidderNames[i])+"</td><td>"+escapeHtml(bundleName(res.bundles[i]))+
+      "</td><td>"+fmt(state.valuations[i][res.bundles[i]])+"</td><td>"+fmt(res.withoutWelfare[i])+
+      "</td><td class=\"big\">"+fmt(res.payments[i])+"</td><td>"+fmt(res.payoffs[i])+"</td></tr>";
+  }
+  $("resultTable").innerHTML=html;
+  $("revenueLine").textContent="賣方總收入 = "+fmt(revenue)+"。注意 VCG 收入通常低於得標者估價總和——差額正是留給買家的「誠實紅利」。";
+  renderLie();renderPayAsBid(res);
+}
+function renderLiarOptions(){
+  var sel=$("liarSelect");sel.innerHTML="";
+  state.bidderNames.forEach(function(name,i){
+    var o=document.createElement("option");o.value=i;o.textContent=name;sel.appendChild(o);
+  });
+  sel.value=String(state.liar);
+}
+function renderLie(){
+  var liar=state.liar,factor=state.lieFactor;
+  $("lieFactorLabel").textContent="×"+factor.toFixed(2)+(Math.abs(factor-1)<1e-9?"（誠實）":factor<1?"（低報）":"（高報）");
+  var honest=misreportPayoff(state.valuations,state.nBidders,state.nItems,liar,1);
+  var cur=misreportPayoff(state.valuations,state.nBidders,state.nItems,liar,factor);
+  var verdict;
+  if(Math.abs(factor-1)<1e-9)verdict="<span class=\"ok\">誠實申報的獲利 = "+fmt(honest.payoff)+"。拖動滑桿試著謊報，看能不能賺更多。</span>";
+  else if(cur.payoff>honest.payoff+1e-9)verdict="<span class=\"bad\">謊報獲利竟然更高？！（理論上不應發生，請檢查估價是否為負值等異常輸入）</span>";
+  else if(Math.abs(cur.payoff-honest.payoff)<=1e-9)verdict="<span class=\"ok\">謊報獲利與誠實相同（"+fmt(cur.payoff)+"）——分配與付款未被你的謊言改變，賺不到額外好處。</span>";
+  else verdict="<span class=\"ok\">謊報獲利 "+fmt(cur.payoff)+" ＜ 誠實獲利 "+fmt(honest.payoff)+"，說謊反而虧了 "+fmt(honest.payoff-cur.payoff)+"。</span>";
+  $("lieResult").innerHTML="<p>"+escapeHtml(state.bidderNames[liar])+" 以 ×"+factor.toFixed(2)+
+    " 申報時：得到 "+escapeHtml(bundleName(cur.bundles[liar]))+"，真實價值 "+fmt(cur.trueValue)+
+    "，付款 "+fmt(cur.payment)+"，真實獲利 <b>"+fmt(cur.payoff)+"</b>。</p><p>"+verdict+"</p>";
+  drawLieChart(liar,honest.payoff);
+}
+function drawLieChart(liar,honestPayoff){
+  var canvas=$("lieChart");if(!canvas)return;
+  var ctx=null;try{ctx=canvas.getContext&&canvas.getContext("2d");}catch(e){ctx=null;}
+  if(!ctx)return;
+  var factors=[];for(var f=0.1;f<=2.5001;f+=0.05)factors.push(Math.round(f*100)/100);
+  var sweep=misreportSweep(state.valuations,state.nBidders,state.nItems,liar,factors);
+  var W=canvas.width,H=canvas.height;
+  ctx.clearRect(0,0,W,H);
+  var payoffs=sweep.map(function(s){return s.payoff;});
+  var maxV=Math.max.apply(null,payoffs.concat([0])),minV=Math.min.apply(null,payoffs.concat([0]));
+  if(maxV===minV)maxV=minV+1;
+  var padL=50,padR=16,padT=18,padB=36,plotW=W-padL-padR,plotH=H-padT-padB;
+  function x(f){return padL+plotW*(f-0.1)/2.4;}
+  function y(v){return padT+plotH*(maxV-v)/(maxV-minV);}
+  ctx.strokeStyle="#b9d2c0";ctx.fillStyle="#52655a";ctx.font="12px sans-serif";
+  ctx.beginPath();ctx.moveTo(padL,y(0));ctx.lineTo(W-padR,y(0));ctx.stroke();
+  ctx.fillText(fmt(maxV),8,y(maxV)+4);ctx.fillText(fmt(minV),8,y(minV)+4);
+  [0.1,0.5,1,1.5,2,2.5].forEach(function(f){
+    ctx.fillText("×"+f.toFixed(1),x(f)-12,H-16);
+  });
+  // honest marker
+  ctx.strokeStyle="#f2a541";ctx.setLineDash([5,4]);
+  ctx.beginPath();ctx.moveTo(x(1),padT);ctx.lineTo(x(1),H-padB);ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle="#b97a1e";ctx.fillText("誠實 ×1.0",x(1)+5,padT+12);
+  // payoff curve (step-like)
+  ctx.strokeStyle="#14532d";ctx.lineWidth=2.5;ctx.beginPath();
+  sweep.forEach(function(s,idx){
+    if(idx===0)ctx.moveTo(x(s.factor),y(s.payoff));
+    else{ctx.lineTo(x(s.factor),y(sweep[idx-1].payoff));ctx.lineTo(x(s.factor),y(s.payoff));}
+  });
+  ctx.stroke();ctx.lineWidth=1;
+  // current factor dot
+  var cur=misreportPayoff(state.valuations,state.nBidders,state.nItems,liar,state.lieFactor);
+  ctx.fillStyle="#b3261e";
+  ctx.beginPath();ctx.arc(x(state.lieFactor),y(cur.payoff),5,0,Math.PI*2);ctx.fill();
+}
+function renderPayAsBid(vcgRes){
+  var pab=payAsBid(state.valuations,state.nBidders,state.nItems);
+  var html="<tr><th>買家</th><th>得標組合</th><th>付自己出價</th><th>誠實時獲利</th><th>VCG 付款（對照）</th><th>VCG 獲利</th></tr>";
+  for(var i=0;i<state.nBidders;i++){
+    var pabPayoff=state.valuations[i][pab.bundles[i]]-pab.payments[i];
+    html+="<tr><td>"+escapeHtml(state.bidderNames[i])+"</td><td>"+escapeHtml(bundleName(pab.bundles[i]))+
+      "</td><td>"+fmt(pab.payments[i])+"</td><td>"+fmt(pabPayoff)+"</td><td>"+fmt(vcgRes.payments[i])+
+      "</td><td>"+fmt(vcgRes.payoffs[i])+"</td></tr>";
+  }
+  $("pabTable").innerHTML=html;
+  $("pabSummary").innerHTML="在 pay-as-bid 下若人人誠實，賣方收入 = <b>"+
+    fmt(pab.payments.reduce(function(a,b){return a+b;},0))+"</b>，但得標者獲利為 0，所以沒人會誠實——"+
+    "壓低出價能直接增加獲利，代價是可能輸掉本該贏的組合。VCG 收入 = <b>"+
+    fmt(vcgRes.payments.reduce(function(a,b){return a+b;},0))+"</b>，換來的是人人說真話、分配真正有效率。";
+}
+function renderAll(){renderValueTable();renderLiarOptions();renderResults();}
+
+$("presetRow").querySelectorAll("button").forEach(function(b){
+  b.addEventListener("click",function(){loadPreset(b.getAttribute("data-preset"));});
+});
+$("bidderSelect").addEventListener("change",function(){resize(+this.value,state.nItems);});
+$("itemSelect").addEventListener("change",function(){resize(state.nBidders,+this.value);});
+$("liarSelect").addEventListener("change",function(){state.liar=+this.value;renderLie();});
+$("lieRange").addEventListener("input",function(){state.lieFactor=parseFloat(this.value);renderLie();});
+
+loadPreset("complement");
+
+window.__app={
+  solveAllocation:solveAllocation,vcg:vcg,misreportPayoff:misreportPayoff,
+  misreportSweep:misreportSweep,payAsBid:payAsBid,PRESETS:PRESETS,
+  loadPreset:loadPreset,resize:resize,state:state
+};
+</script>
+</body>
+</html>
+</atem:parameter>
+</atem:invoke>
+</atem:function_calls>
